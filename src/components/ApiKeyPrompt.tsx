@@ -1,12 +1,16 @@
-import { KeyRound } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
-import { setOpenAIKey } from "@/utils/openaiKey";
+import {
+  encodeApiKey,
+  useAskCarePreferences,
+} from "@/hooks/useAskCarePreferences";
 
-export default function ApiKeyPrompt(props: { onSaved: () => void }) {
+export default function ApiKeyPrompt(props: { onSaved?: () => void }) {
+  const { preferences, save, isSaving } = useAskCarePreferences();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) {
@@ -17,8 +21,15 @@ export default function ApiKeyPrompt(props: { onSaved: () => void }) {
       setError('OpenAI keys typically start with "sk-".');
       return;
     }
-    setOpenAIKey(trimmed);
-    props.onSaved();
+    try {
+      await save({
+        ...preferences,
+        openai_api_key_b64: encodeApiKey(trimmed),
+      });
+      props.onSaved?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save key.");
+    }
   };
 
   return (
@@ -33,7 +44,7 @@ export default function ApiKeyPrompt(props: { onSaved: () => void }) {
         Connect your OpenAI key
       </h3>
       <p className="text-xs text-gray-500">
-        Required once. Stored only in your browser&apos;s localStorage.
+        Saved to your CARE profile. Required once per account.
       </p>
       <input
         type="password"
@@ -46,18 +57,31 @@ export default function ApiKeyPrompt(props: { onSaved: () => void }) {
         placeholder="sk-..."
         autoComplete="off"
         spellCheck={false}
-        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+        disabled={isSaving}
+        className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 disabled:opacity-60"
       />
       {error && (
         <p className="text-xs text-red-500" role="alert">
           {error}
         </p>
       )}
-      <button type="submit" className="care-ask-button h-9 px-4 text-sm">
-        Save key
+      <button
+        type="submit"
+        disabled={isSaving}
+        className="care-ask-button h-9 px-4 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {isSaving ? (
+          <>
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            Saving…
+          </>
+        ) : (
+          "Save key"
+        )}
       </button>
       <p className="text-[10px] text-gray-400">
-        Tip: keys can be revoked anytime in your OpenAI dashboard.
+        Stored as base64 in your user preferences. Revoke from your OpenAI
+        dashboard if compromised.
       </p>
     </form>
   );

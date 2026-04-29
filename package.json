@@ -1,5 +1,5 @@
 {
-  "name": "care-hello",
+  "name": "care-ask",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,15 +12,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ohcnetwork/care_hello_fe.git"
+    "url": "git+https://github.com/ohcnetwork/care_ask_fe.git"
   },
   "author": "Open Healthcare Network",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/ohcnetwork/care_hello_fe/issues"
+    "url": "https://github.com/ohcnetwork/care_ask_fe/issues"
   },
-  "homepage": "https://github.com/ohcnetwork/care_hello_fe#readme",
-  "description": "",
+  "homepage": "https://github.com/ohcnetwork/care_ask_fe#readme",
+  "description": "Ask CARE — a CARE plugin that adds an LLM-powered clinical assistant to the patient encounter view.",
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
       "prettier --write --ignore-unknown --plugin prettier-plugin-tailwindcss",

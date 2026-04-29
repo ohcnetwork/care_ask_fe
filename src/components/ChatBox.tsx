@@ -13,8 +13,12 @@ import { cn } from "@/utils/utils";
 import { useEncounterContext } from "@/hooks/useEncounterContext";
 import type { EncounterRead } from "@/types";
 import { callOpenAI, type ChatMessage } from "@/utils/openai";
-import { clearOpenAIKey, hasOpenAIKey } from "@/utils/openaiKey";
+import {
+  decodeApiKey,
+  useAskCarePreferences,
+} from "@/hooks/useAskCarePreferences";
 import ApiKeyPrompt from "./ApiKeyPrompt";
+import Markdown from "./Markdown";
 
 type Message = {
   id: string;
@@ -29,8 +33,10 @@ interface ChatBoxProps {
 
 export default function ChatBox(props: ChatBoxProps) {
   const encounter = useEncounterContext({ encounter: props.encounter });
+  const { preferences, save, isSaving } = useAskCarePreferences();
+  const apiKey = decodeApiKey(preferences);
+  const hasKey = Boolean(apiKey);
 
-  const [hasKey, setHasKey] = useState(() => hasOpenAIKey());
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
@@ -83,7 +89,7 @@ export default function ChatBox(props: ChatBoxProps) {
     ];
 
     try {
-      const reply = await callOpenAI(history);
+      const reply = await callOpenAI(apiKey, history);
       setMessages((prev) => [
         ...prev,
         { id: `${Date.now()}-a`, role: "assistant", content: reply },
@@ -104,9 +110,12 @@ export default function ChatBox(props: ChatBoxProps) {
     }
   };
 
-  const handleResetKey = () => {
-    clearOpenAIKey();
-    setHasKey(false);
+  const handleResetKey = async () => {
+    try {
+      await save({ ...preferences, openai_api_key_b64: undefined });
+    } catch {
+      // Ignore — preferences will resync on next page load.
+    }
   };
 
   return (
@@ -156,9 +165,10 @@ export default function ChatBox(props: ChatBoxProps) {
             <button
               type="button"
               onClick={handleResetKey}
+              disabled={isSaving}
               aria-label="Reset OpenAI key"
               title="Reset OpenAI key"
-              className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <KeyRound className="size-4" aria-hidden="true" />
             </button>
@@ -222,7 +232,7 @@ export default function ChatBox(props: ChatBoxProps) {
       )}
 
       {!hasKey ? (
-        <ApiKeyPrompt onSaved={() => setHasKey(true)} />
+        <ApiKeyPrompt />
       ) : (
         <>
           <div
@@ -246,7 +256,11 @@ export default function ChatBox(props: ChatBoxProps) {
                     m.role === "user" && "rounded-br-sm",
                   )}
                 >
-                  {m.content}
+                  {m.role === "assistant" ? (
+                    <Markdown text={m.content} />
+                  ) : (
+                    <span className="whitespace-pre-wrap">{m.content}</span>
+                  )}
                 </div>
               </div>
             ))}

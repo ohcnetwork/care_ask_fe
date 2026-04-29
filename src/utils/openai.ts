@@ -1,5 +1,3 @@
-import { getOpenAIKey } from "./openaiKey";
-
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -18,22 +16,22 @@ export class MissingOpenAIKeyError extends Error {
 /**
  * Calls OpenAI's chat completion endpoint with the configured model.
  *
- * The API key is pulled fresh on every call from localStorage so that key
- * updates take effect immediately without needing to re-mount components.
+ * The API key is supplied by the caller — the chatbox reads it via the
+ * `useAskCarePreferences` hook so updates propagate reactively.
  */
 export async function callOpenAI(
+  apiKey: string | null,
   messages: ChatMessage[],
   options?: { signal?: AbortSignal; temperature?: number },
 ): Promise<string> {
-  const key = getOpenAIKey();
-  if (!key) throw new MissingOpenAIKeyError();
+  if (!apiKey) throw new MissingOpenAIKeyError();
 
   const res = await fetch(OPENAI_URL, {
     method: "POST",
     signal: options?.signal,
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${key}`,
+      Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
       model: MODEL,

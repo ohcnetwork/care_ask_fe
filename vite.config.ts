@@ -8,7 +8,7 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [
     federation({
-      name: "care_hello",
+      name: "care_ask",
       filename: "remoteEntry.js",
       exposes: {
         "./manifest": "./src/manifest.tsx",

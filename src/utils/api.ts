@@ -2,18 +2,30 @@
  * Minimal API client for care_ask_fe federated plugin.
  *
  * Reuses the host CARE app's auth token (stored in localStorage under
- * `care_access_token`) and reads the backend base URL from build-time env.
+ * `care_access_token`) and reads the backend base URL from the host
+ * runtime via `window.CARE_API_URL` (set by the host in `src/index.tsx`).
  */
 
 const ACCESS_TOKEN_KEY = "care_access_token";
 
+declare global {
+  interface Window {
+    CARE_API_URL?: string;
+  }
+}
+
 function getApiBaseUrl(): string {
-  // Vite injects env vars prefixed with VITE_/REACT_ into import.meta.env.
+  // Preferred: host injects this on `window` so plugins don't need their
+  // own env vars.
+  if (typeof window !== "undefined" && window.CARE_API_URL) {
+    return window.CARE_API_URL.replace(/\/$/, "");
+  }
+  // Build-time fallbacks for standalone dev / preview.
   const fromEnv =
     (import.meta.env.VITE_CARE_API_URL as string | undefined) ??
     (import.meta.env.REACT_CARE_API_URL as string | undefined);
   if (fromEnv) return fromEnv.replace(/\/$/, "");
-  // Fallback: same origin (assumes a reverse proxy in front of /api).
+  // Last resort: same origin (assumes a reverse proxy in front of /api).
   if (typeof window !== "undefined") return window.location.origin;
   return "";
 }
@@ -34,9 +46,11 @@ export interface PaginatedResponse<T> {
 interface FetchPageOptions {
   signal?: AbortSignal;
   queryParams?: Record<string, string | number | boolean | undefined>;
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
 }
 
-async function fetchJson<T>(
+export async function fetchJson<T>(
   path: string,
   options?: FetchPageOptions,
 ): Promise<T> {
@@ -49,12 +63,14 @@ async function fetchJson<T>(
   }
 
   const res = await fetch(url.toString(), {
-    method: "GET",
+    method: options?.method ?? "GET",
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
       ...getAuthHeader(),
     },
+    body:
+      options?.body !== undefined ? JSON.stringify(options.body) : undefined,
     signal: options?.signal,
   });
 
@@ -62,7 +78,15 @@ async function fetchJson<T>(
     throw new Error(`Request failed: ${res.status} ${res.statusText}`);
   }
 
-  return (await res.json()) as T;
+  // Tolerate empty bodies (e.g. 204 No Content from set_preferences).
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  const text = await res.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }
 
 /**

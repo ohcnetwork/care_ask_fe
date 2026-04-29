@@ -26,7 +26,7 @@ interface Manifest {
 }
 
 const manifest: Manifest = {
-  plugin: "care_hello_fe",
+  plugin: "care_ask_fe",
   routes: {
     "/hello": () => (
       <Page>

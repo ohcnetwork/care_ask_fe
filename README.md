@@ -1,104 +1,94 @@
-# CARE Hello
+# Ask CARE
 
-> A simple hello world CARE App boilerplate to get you started with CARE App development.
+> A CARE plugin that adds an LLM-powered clinical assistant to the patient encounter view.
+
+Ask CARE drops a floating **Ask CARE** button onto every encounter page. Clicking it opens a chat panel that:
+
+- Pulls the encounter's clinical context (diagnoses, medications, observations, questionnaire responses, etc.) from CARE's APIs.
+- Sends that context plus the clinician's question to OpenAI.
+- Streams back the model's answer rendered as Markdown inside the chat.
+
+The OpenAI API key is captured once on first use and persisted in the user's CARE profile via `POST /api/v1/users/set_preferences/` under the `ask_care_preferences` key, so the same key follows the user across devices.
+
+## Architecture
+
+This is a federated remote built with `@originjs/vite-plugin-federation`. It exposes `./manifest` from `src/manifest.tsx`, which the host CARE app dynamically imports at runtime.
+
+The plugin uses the host's runtime helpers exposed on `window` (see [`docs/care-apps-architecture-note.md`](../../docs/care-apps-architecture-note.md)):
+
+- `window.CARE_API_URL` — backend base URL.
+- `window.AuthUserContext` — host React context for the auth user (used as a fallback only; preferences are read via the `getcurrentuser` query).
+- `window.localStorage["care_access_token"]` — JWT used for backend calls.
+
+Markdown rendering for assistant replies uses a small in-house renderer (`src/components/Markdown.tsx`) — no extra runtime dependencies.
 
 ## Getting Started
 
-1. Clone the repository and navigate to the project directory.
+1. Install dependencies:
 
-```bash
-git clone
-cd care_hello
-```
+   ```bash
+   npm install
+   ```
 
-2. Install the dependencies.
+2. Start the dev server (builds the federated remote in watch mode + serves the preview):
 
-```bash
-npm install
-```
+   ```bash
+   npm run dev
+   ```
 
-3. Start the development server.
+## Setting up the plugin in CARE
 
-```bash
-npm run dev
-```
+Make sure you have CARE running locally. Then either:
 
-## Setting up your local app in CARE
+**Option A — auto-discovery (recommended for local dev).** Place this folder under `apps/care_ask_fe/` inside the host CARE checkout. The host dev server auto-discovers any `apps/*/src/manifest.tsx` and loads it directly through the host Vite graph — no admin config needed.
 
-Make sure you have CARE running locally. Then, follow these steps:
+**Option B — admin config.**
 
-1. Open the CARE Admin Dashboard in your browser (usually at `http://localhost:4000/admin`).
+1. Open the CARE Admin Dashboard (e.g. `http://localhost:4000/admin`).
+2. Navigate to **Apps** → **Add New Config**.
+3. Use this Meta:
 
-2. Navigate to the "Apps" section and click on "Add New Config".
+   ```json
+   {
+     "url": "http://localhost:4173/assets/remoteEntry.js",
+     "name": "care_ask"
+   }
+   ```
 
-3. Add a slug, and specify the following as the Meta:
+4. Save and reload CARE.
 
-```
-{
-  "url": "http://localhost:4173/assets/remoteEntry.js",
-  "name": "care-hello-fe"
+Open any patient encounter — the **Ask CARE** button should appear at the bottom-right of the page. The first click prompts you for an OpenAI API key, which is then stored in your CARE user preferences.
+
+## Manifest
+
+`src/manifest.tsx` exposes a single component slot:
+
+```tsx
+components: {
+  PatientInfoCardQuickActions: lazy(() => import("./components/Button")),
 }
 ```
 
-4. Save the configuration and reload CARE.
+CARE injects this component into the `PatientInfoCardQuickActions` slot on the patient encounter card. The component receives `{ encounter: EncounterRead }` and renders the floating button + chat UI via a portal to `document.body`.
 
-5. Head over to a patient encounter page, and you should see a new "Hello!" button. Click on it to see the "Hello CARE!" page.
-
-Tip: while developing this plugin, you can open `http://localhost:4173` to view a local status page that includes these setup steps and quick links.
-
-# Updating configuration
-
-The manifest is located at `src/manifest.tsx`. You can add new routes, components, and other configurations here. The boilerplate includes a sample route for a `Hello` page and a navigation link to access it. Types are provided for the manifest configuration to help you with type checking and autocompletion.
-
-## Adding new routes
-
-Update the manifest's `routes` object to include new routes. For example, to add a new route for a `Hello` page, you can do the following:
-
-```tsx
-import Hello from "./pages/Hello";
-
-export const manifest = {
-  // ...
-  routes: {
-    "/hello": () => (
-      <Page>
-        <Hello />
-      </Page>
-    ),
-  },
-};
-```
-
-## Adding new components
-
-You can mount custom components in the app by adding them in `components` in the manifest. For example, to add a new `Button` component, you can do the following:
-
-```tsx
-export const manifest = {
-  // ...
-  components: {
-    PatientInfoCardQuickActions: lazy(() => import("./components/Button")),
-  },
-};
-```
-
-CARE will then inject the `Button` component into wherever the `PatientInfoCardQuickActions` slot is defined in CARE's UI. You can find the list of available slots [here](https://github.com/ohcnetwork/care_fe/blob/4c47494a862203cbb4c83c0cd4b73a06de585da9/src/pluginTypes.ts#L88). If you want to create your own custom slot, you can do that as well.
-
-## Add new navigation links
-
-You can add new navigation links to the sidebar, user menu, or admin sidebar by updating the manifest. For example -
-
-```tsx
-export const manifest = {
-  // ...
-  userNavItems: [
-    {
-      url: "/hello";
-      name: "Hello";
-      icon?: <icon/>;
-      children?: NavigationLink[];
-    }
-  ],
-};
+## Project layout
 
 ```
+src/
+  components/
+    Button.tsx          Floating "Ask CARE" button
+    ChatBox.tsx         Chat panel + message rendering
+    ApiKeyPrompt.tsx    First-run OpenAI key form
+    Markdown.tsx        Lightweight markdown renderer
+  hooks/
+    useAskCarePreferences.ts   Read/write `ask_care_preferences` via /set_preferences/
+    useEncounterContext.ts     Aggregate encounter clinical data
+  utils/
+    api.ts              fetchJson + paginated helper, JWT, base URL
+    openai.ts           callOpenAI(apiKey, messages, options)
+  manifest.tsx          Federated entry point
+```
+
+## Notes on secret storage
+
+The OpenAI key is stored base64-encoded in the user's CARE preferences. **Base64 is encoding, not encryption** — the key is recoverable by anyone who can read the user's profile. For production deployments, prefer a server-side proxy that holds the key.
