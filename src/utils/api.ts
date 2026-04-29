@@ -15,19 +15,12 @@ declare global {
 }
 
 function getApiBaseUrl(): string {
-  // Preferred: host injects this on `window` so plugins don't need their
-  // own env vars.
-  if (typeof window !== "undefined" && window.CARE_API_URL) {
-    return window.CARE_API_URL.replace(/\/$/, "");
+  if (typeof window === "undefined" || !window.CARE_API_URL) {
+    throw new Error(
+      "window.CARE_API_URL is not set — care_ask_fe must run inside a CARE host that exposes it.",
+    );
   }
-  // Build-time fallbacks for standalone dev / preview.
-  const fromEnv =
-    (import.meta.env.VITE_CARE_API_URL as string | undefined) ??
-    (import.meta.env.REACT_CARE_API_URL as string | undefined);
-  if (fromEnv) return fromEnv.replace(/\/$/, "");
-  // Last resort: same origin (assumes a reverse proxy in front of /api).
-  if (typeof window !== "undefined") return window.location.origin;
-  return "";
+  return window.CARE_API_URL.replace(/\/$/, "");
 }
 
 function getAuthHeader(): Record<string, string> {
