@@ -35,3 +35,14 @@ export interface FacilityModel {
   patient_count?: number;
   bed_count?: number;
 }
+
+/**
+ * Minimal subset of the host CARE app's `EncounterRead` shape used by this
+ * federated plugin. Only the fields we actually consume are typed here so we
+ * don't have to import the full host type graph.
+ */
+export interface EncounterRead {
+  id: string;
+  patient: { id: string };
+  facility: { id: string };
+}
