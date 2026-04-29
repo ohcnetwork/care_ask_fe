@@ -8,12 +8,6 @@
 
 const ACCESS_TOKEN_KEY = "care_access_token";
 
-declare global {
-  interface Window {
-    CARE_API_URL?: string;
-  }
-}
-
 function getApiBaseUrl(): string {
   if (typeof window === "undefined" || !window.CARE_API_URL) {
     throw new Error(
